@@ -40,6 +40,28 @@ static int g_flash_menu_mode=-1,g_flash_menu_idx=-1,g_flash_menu_frames;
 
 __attribute__((weak)) void SmwHaptic(int strength){(void)strength;}
 
+/* Boot log: SNES.log in Documents, truncated (rewritten) every launch so
+ * it always holds only the latest session; each stage line is flushed
+ * immediately so a crash/kill still leaves the last stage reached. */
+static FILE *g_log;
+static void boot_log(const char *stage){
+  if(!g_log){
+    char path[1024];
+#if defined(__APPLE__) && defined(__IPHONE_OS_VERSION_MIN_REQUIRED)
+    const char *home=getenv("HOME"); /* app sandbox; Documents under it */
+    snprintf(path,sizeof path,"%s/Documents/SNES.log",home?home:".");
+#else
+    char *p=SDL_GetPrefPath("SuperMarioWorld","SNESRecomp");
+    if(p){snprintf(path,sizeof path,"%sSNES.log",p);SDL_free(p);}
+    else snprintf(path,sizeof path,"SNES.log");
+#endif
+    g_log=fopen(path,"w"); /* truncate: fresh log every boot */
+    if(!g_log)return;
+  }
+  fprintf(g_log,"%s\n",stage);
+  fflush(g_log);
+}
+
 bool SmwSidebarEnabled(void){
 #if defined(__APPLE__) && defined(__IPHONE_OS_VERSION_MIN_REQUIRED)
   return true;
@@ -80,8 +102,13 @@ static void env_overrides(void){
   if(getenv("SMW_DEMO_POS")){ /* capture/demo offsets only */
     g_pos[G_DPAD][0]=-4;g_pos[G_DPAD][1]=10;g_pos[G_FACE][0]=0;g_pos[G_FACE][1]=12;
     g_pos[G_L][1]=6;g_pos[G_R][1]=6;g_pos[G_SELECT][1]=-8;g_pos[G_START][1]=-8; }
+  const char *co=getenv("SMW_CHEAT_ON"); /* test harness: force cheats on */
+  if(co){ char buf[128]; snprintf(buf,sizeof buf,"%s",co);
+    for(char *t=strtok(buf,",");t;t=strtok(NULL,",")){
+      int i=atoi(t); if(i>=0&&i<24)g_cheat_on[i]=1; } }
 }
 void SmwFeaturesInit(void){
+  boot_log("[boot] Super Mario World SNES port starting");
   for(int i=0;i<16;i++)g_pointers[i].id=-2;
   FILE *f=fopen(settings_path(),"r");
   if(f){ char line[128];
@@ -101,6 +128,7 @@ void SmwFeaturesInit(void){
     fclose(f);
   }
   env_overrides();
+  boot_log("[boot] settings loaded, sidebar ready");
 }
 void SmwPrepareFrame(int dw,int dh,int *fw,int *fh){(void)dw;(void)dh;
   /* Design frame stays 486x224 so host window sizing keeps the sidebar
@@ -388,7 +416,7 @@ static const CheatPokes kCheatPokes[NCHEATS]={
  {0}};/* YOSHI FLY: ROM patch only, inert */
 /* Flip to 1 only after live WRAM/gameplay verification in this build. */
 static const int kCheatVerified[NCHEATS]={
- 0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0};
+ 1,1,1,1, 1,1,1,1, 1,1,1,0, 0,0,0,0};
 static void cheat_press(int idx){
   if(idx<0||idx>=NCHEATS)return;
   g_cheat_on[idx]=!g_cheat_on[idx];
@@ -398,6 +426,8 @@ static void cheat_press(int idx){
     if(idx>=5&&idx<=7)for(int i=5;i<=7;i++)if(i!=idx)g_cheat_on[i]=0;
   }
   if(g_set.button_haptics)SmwHaptic(1);
+  { char line[96]; snprintf(line,sizeof line,"[cheat] %s %s",
+      kCheats[idx],g_cheat_on[idx]?"ON":"OFF"); boot_log(line); }
   save_settings();
 }
 static void menu_press(int idx){
@@ -494,6 +524,7 @@ static void press_at(int64_t id,int x,int y){
      * SmwHandleEvent, which was the double-fire root cause). */
     if(in_rect(x,y,4,2,85,24)||in_rect(x,y,397,2,85,24)){
       g_mode=MODE_CONTROLS;
+      boot_log("[ui] menu closed via BACK");
       if(g_set.button_haptics)SmwHaptic(1);
       return;}
     int idx=menu_item_at(x,y,g_mode==MODE_CHEATS?NCHEATS:NSETTINGS);
@@ -506,6 +537,7 @@ static void press_at(int64_t id,int x,int y){
   uint16_t mask;int action;
   if(!control_at(x,y,&mask,&action))return;
   if(action==1){g_flash_action=1;g_flash_frames=8;g_mode=MODE_CHEATS;
+    boot_log("[ui] CHEAT popup opened");
     if(g_set.button_haptics)SmwHaptic(1);return;}
   if(action==2){g_flash_action=2;g_flash_frames=8;g_mode=MODE_SETTINGS;
     if(g_set.button_haptics)SmwHaptic(1);return;}
@@ -598,6 +630,18 @@ int SmwHandleEvent(const SDL_Event *e){
   }
 }
 bool SmwFrameBegin(uint32_t *inputs){
+  { static int fb_frames; fb_frames++;
+    if(fb_frames==1)boot_log("[boot] first frame");
+    /* Test harness: SMW_TEST_TOUCH=1 taps CHEAT (frame 60) then BACK
+     * (frame 120) through the real press_at path and logs the mode. */
+    if(getenv("SMW_TEST_TOUCH")){
+      if(fb_frames==60){press_at(-99,46,13);
+        boot_log(g_mode==MODE_CHEATS?"[test] CHEAT tap -> popup open"
+                                   :"[test] CHEAT tap FAILED");}
+      if(fb_frames==120){press_at(-98,46,13);
+        boot_log(g_mode==MODE_CONTROLS?"[test] BACK tap -> controls"
+                                      :"[test] BACK tap FAILED");}
+    } }
   if(g_flash_frames>0)g_flash_frames--;
   if(g_flash_menu_frames>0)g_flash_menu_frames--;
   /* Super Mario World 2P: Mario and Luigi alternate turns (host
@@ -621,11 +665,14 @@ void SmwFrameEnd(void){
     prev_power=power; prev_lives=lives;
   }
   /* Cheat pokes apply every frame only for verified addresses. */
-  for(int i=0;i<NCHEATS;i++)if(g_cheat_on[i]&&kCheatVerified[i])
+  for(int i=0;i<NCHEATS;i++)if(g_cheat_on[i]&&kCheatVerified[i]){
+    /* PLAY AS LUIGI: poking $0DB3 during title/file-select wedges the
+     * title demo (verified live); apply only once in game (map/level). */
+    if(i==10&&g_ram[0x100]<0x0b)continue;
     for(int j=0;j<kCheatPokes[i].n;j++){
       int a=kCheatPokes[i].p[j].addr;
       if(a>=0&&a<0x20000)g_ram[a]=kCheatPokes[i].p[j].value;
-    }
+    } }
   /* Battery SRAM (2 KiB save files): the host writes it on clean exit,
    * but iOS can kill the app without one. Flush atomically (runtime
    * tmp+rename with one .bak revision) whenever SRAM changed, checked
@@ -645,8 +692,18 @@ void SmwFrameEnd(void){
         printf("[smw-test] sram marker %s\n",
           !memcmp(g_sram+0x7F0,"SMW-SAVE-TEST!",14)?"PRESENT":"ABSENT");
     }
+    const char *trace=getenv("SMW_TRACE_RAM");
+    if(trace&&total_frames%30==0){
+      FILE *f=fopen(trace,"a");
+      if(f){ fprintf(f,"%d mode=%02x pow=%d star=%02x ifr=%02x lives=%d coins=%d char=%d yoshi=%d time=%d%d%d x=%02x%02x\n",
+        total_frames,g_ram[0x100],g_ram[0x19],g_ram[0x1490],g_ram[0x1497],
+        g_ram[0xdbe],g_ram[0xdbf],g_ram[0xdb3],g_ram[0xdc1],
+        g_ram[0xf31],g_ram[0xf32],g_ram[0xf33],g_ram[0x95],g_ram[0x94]);
+        fclose(f); }
+    }
     const char *dump=getenv("SMW_DUMP_RAM");
-    if(dump&&total_frames%600==0){
+    const char *dumpf=getenv("SMW_DUMP_RAM_FRAME");
+    if(dump&&(dumpf?total_frames==atoi(dumpf):total_frames%600==0)){
       FILE *f=fopen(dump,"wb");
       if(f){fwrite(g_ram,1,0x20000,f);fclose(f);}
     }

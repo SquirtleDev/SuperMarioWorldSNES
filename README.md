@@ -124,8 +124,8 @@ lives are stored as count−1). Only RAM freezes are implemented as
 per-frame pokes. Cheats that only exist as Game Genie / ROM patches are
 listed but **inert** — they are not faked with a wrong RAM address.
 
-RAM-freeze cheats (each gated until verified in live gameplay in this
-build; an unverified entry toggles in the menu but pokes nothing):
+RAM-freeze cheats (each verified in live gameplay in this build —
+address frozen and effect observed in WRAM traces/captures):
 
 - **INF LIVES** — current player's lives frozen (`$7E0DBE`)
 - **99 LIVES** — lives frozen at 99 (`$7E0DBE = $62`)
@@ -139,12 +139,19 @@ build; an unverified entry toggles in the menu but pokes nothing):
 - **INF TIME** — timer frozen at 999 (`$7E0F31–$7E0F33`)
 - **CARRY YOSHI** — Yoshi is carried over level transitions
   (`$7E0DC1 = 1`); this preserves Yoshi, it does not spawn one
-- **PLAY AS LUIGI** — character byte set to Luigi (`$7E0DB3 = 1`); best
-  enabled before starting/loading a file
+- **PLAY AS LUIGI** — character byte set to Luigi (`$7E0DB3 = 1`); applied
+  once in game (map/level), since poking it on the title screen wedges
+  the title demo
 
 Inert entries (ROM-patch-only cheats, not claimed as working):
 **KEEP POWERUP**, **DRAGON 1UP**, **STAR WARP**, **YOSHI SAFE**,
 **YOSHI FLY**.
+
+## Boot log
+
+Every launch rewrites **`SNES.log`** in the app's Documents folder
+(truncated fresh each boot, stage lines flushed as they happen), so a
+crash can be diagnosed from the latest session's last stage.
 
 ## ROM import
 
@@ -243,9 +250,7 @@ for testing.
   edges until the first tested release.
 - **Interpreter-only release build.** The IPA runs the interpreter tier;
   AOT promotion is future performance work.
-- **Cheat verification gate.** RAM cheat addresses are cross-checked
-  against the SMWCentral RAM map and published code lists, but each entry
-  only starts poking after verification in live gameplay in this build.
+- **Cheats.** The 11 RAM-freeze cheats are verified in live gameplay;
   ROM-patch-only cheats (keep powerup, dragon-coin 1-UP, Star World warp,
   Yoshi invincible/fly) are inert and not claimed.
 - **No online play.** Local alternating 2P only — no rollback netplay.
