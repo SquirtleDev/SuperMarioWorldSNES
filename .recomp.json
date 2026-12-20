@@ -1,0 +1,1 @@
+{"$schema":"https://recomp.fyi/schema/v1.json","game":"Super Mario World","original":{"crc32":"b19ed489","region":"USA","sha256":"0838e531fe22c077528febe14cb3ff7c492f1f5fa8de354192bdff7137c27f5b"},"project":"SuperMarioWorldSNESRecomp","status":"exploring","system":"SNES","toolchain":"snesrecomp","type":"recomp"}

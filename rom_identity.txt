@@ -1,0 +1,23 @@
+# ROM identity for Super Mario World — the single source of truth.
+#
+# Read by the build (CMake generates snesrecomp_rom_identity.h from this
+# file), tools/regen.sh, and scripts/package_release.sh. A revision change
+# is made once, here.
+#
+# Format is `key = value`, one per line; `#` starts a comment. Digests are
+# of the bare headerless image. A 512-byte copier header (.smc) is stripped
+# by the host before verification, so headered and headerless copies of the
+# same dump both verify.
+
+display_name    = Super Mario World
+rom_file        = SuperMarioWorld.sfc
+expected_crc32  = b19ed489
+expected_md5    =
+expected_sha1   =
+expected_sha256 = 0838e531fe22c077528febe14cb3ff7c492f1f5fa8de354192bdff7137c27f5b
+rom_size        = 524288
+mapping         = lorom
+region          = USA
+# What a mod package's [[target]] game_id must name to apply to this title
+# (snesrecomp/docs/MOD_PACKAGES.md). Stable across revisions on purpose.
+game_id         = supermarioworld-usa
